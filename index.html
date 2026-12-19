@@ -61,9 +61,9 @@
   .res{font-size:17px;line-height:1.75;font-variant-numeric:tabular-nums}
   .res .lng{color:#e85a0d}
   /* 2026-12-19 醫師：日期、星期上下對齊 → 一格一格排（套｜月/日｜週｜–｜月/日｜週｜天數） */
-  .res{display:grid;grid-template-columns:auto auto auto auto auto auto 1fr;column-gap:2px;align-items:baseline}
+  .res{display:grid;grid-template-columns:repeat(10,auto) 1fr;column-gap:2px;align-items:baseline}
   .res>div{display:contents}
-  .res .no{padding-right:12px;text-align:right}.res .md{text-align:right}.res .dash{padding:0 6px}.res .kd{padding-left:6px}
+  .res .no{padding-right:12px;text-align:right}.res .mo{text-align:right}.res .dy{text-align:left}.res .dash{padding:0 6px}.res .kd{padding-left:6px}
   .cp{width:100%;margin-top:10px;font:inherit;font-size:17px;font-weight:700;padding:10px;border-radius:12px;border:none;background:#0d7680;color:#fff}
   #msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#d61a1a;color:#fff;padding:10px 16px;border-radius:10px;display:none}
 </style>
@@ -323,7 +323,7 @@ function calRender(){
       const per = r.rows[0].k, even = CAL.mode === 2;   // 算到回診日是平均分配，不用橘字標
 
       h += `<div class="sum">${esc(r.sum)}</div><div class="res">`
-         + r.rows.map(x => { const md = d => `<span class="md">${d.getMonth()+1}/${d.getDate()}</span><span>(${WK[d.getDay()]})</span>`;
+         + r.rows.map(x => { const md = d => `<span class="mo">${d.getMonth()+1}</span><span>/</span><span class="dy">${d.getDate()}</span><span>(${WK[d.getDay()]})</span>`;   // 月、日、週各一欄才會上下對齊
              return `<div class="${x.k !== per && !even ? 'lng' : ''}"><span class="no">第${x.no}套</span>${md(x.s)}<span class="dash">–</span>${md(x.e)}<span class="kd">${x.k !== per || (even && r.rows[r.rows.length-1].k !== per) ? `（${x.k} 天）` : ''}</span></div>`; }).join('')
          + `</div><button class="cp" onclick="calCopy()">複製全部</button>`;
     }
