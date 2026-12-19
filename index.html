@@ -46,6 +46,20 @@
   .legend .b{pointer-events:none}
   .legend p{margin:8px 0 0}
   .ft{font-size:13px;color:#888;text-align:center;margin:8px 0 30px;line-height:1.6}
+  /* 牙套日期計算（2026-12-19 醫師要，先只給欣樂）：只在手機算，不存、不送 Google */
+  .cal{background:#fff;border:3px solid #0d7680;border-radius:14px;margin-bottom:16px;overflow:hidden}
+  .cal .hd{background:#0d7680;cursor:pointer}
+  .cal .bd{padding:12px 14px}
+  .tabs{display:flex;gap:8px;margin-bottom:10px}
+  .tabs button{flex:1;font:inherit;font-size:15px;padding:8px;border-radius:10px;border:2px solid #0d7680;background:#fff;color:#0d7680;font-weight:700}
+  .tabs button.sel{background:#0d7680;color:#fff}
+  .fl{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;font-size:16px}
+  .fl input{font:inherit;font-size:16px;padding:6px 8px;border:1px solid #ccc;border-radius:8px;width:150px;box-sizing:border-box;background:#fff;color:#222}
+  .fl input[type=number]{width:80px;text-align:center}
+  .sum{margin:10px 0 6px;font-size:15px;color:#0d7680;font-weight:700}
+  .res{font-size:17px;line-height:1.75;font-variant-numeric:tabular-nums}
+  .res .lng{color:#e85a0d}
+  .cp{width:100%;margin-top:10px;font:inherit;font-size:17px;font-weight:700;padding:10px;border-radius:12px;border:none;background:#0d7680;color:#fff}
   #msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#d61a1a;color:#fff;padding:10px 16px;border-radius:10px;display:none}
 </style>
 </head>
@@ -58,6 +72,7 @@
   </div>
   <p>到貨按「確認收貨」，盒子寫好中文名再按「寫上名字」。按錯再按一次取消。</p>
 </div>
+<div id="cal"></div>
 <div id="main"></div>
 <div class="ft"><span id="upd"></span><br><a href="#" onclick="load();return false">重新整理</a></div>
 <div id="msg"></div>
@@ -215,6 +230,77 @@ function tapX(i){
     .then(d => { data.done = d.done; data.recv = d.recv; data.nt = d.nt; data.xr = d.xr; keepLocal(); render(); })
     .catch(() => { data.xr = keep; render(); say('沒存到，請再按一次'); });
 }
+
+// ===== 牙套日期計算（2026-12-19 醫師要，先只給欣樂）=====
+// 用法1：開始日＋幾天一套＋幾套；用法2：開始日＋回診日＋要戴完幾套 → 自動算一套幾天。
+// 除不盡：每套天數取整數（無條件捨去），多的天數加在最後一套；最後一套戴到回診前一天。
+const CAL = {open:false, mode:1, start:'', from:1, per:7, n:10, back:''};
+const WK = '日一二三四五六';
+function d2s(d){return (d.getMonth()+1) + '/' + d.getDate() + '(' + WK[d.getDay()] + ')'}
+function parseD(v){if (!v) return null; const [y,m,d] = v.split('-').map(Number); return new Date(y, m-1, d, 12)}
+function addD(d, n){const x = new Date(d); x.setDate(x.getDate()+n); return x}
+function iso(d){return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0')}
+function calRows(){
+  const st = parseD(CAL.start), n = Math.floor(CAL.n), from = Math.max(1, Math.floor(CAL.from) || 1);
+  if (!st || !(n >= 1) || n > 100) return {err:'請填開始日和套數'};
+  let days = [];
+  if (CAL.mode === 1) {
+    const per = Math.floor(CAL.per);
+    if (!(per >= 1) || per > 60) return {err:'請填幾天換一套'};
+    days = Array(n).fill(per);
+  } else {
+    const bk = parseD(CAL.back);
+    if (!bk) return {err:'請填回診日'};
+    const total = Math.round((bk - st) / 864e5);            // 回診當天不算
+    const per = Math.floor(total / n);
+    if (per < 1) return {err:'回診日太近，' + n + ' 套戴不完（只有 ' + total + ' 天）'};
+    days = Array(n).fill(per); days[n-1] += total - per*n;
+  }
+  const rows = []; let d = st;
+  days.forEach((k, i) => { const e = addD(d, k-1); rows.push({no: from+i, s: d, e: e, k: k}); d = addD(e, 1); });
+  let sum;
+  if (CAL.mode === 1) sum = `每套 ${days[0]} 天，第 ${from+n-1} 套戴到 ${d2s(rows[n-1].e)}`;
+  else {
+    const last = days[n-1], per = days[0];
+    sum = `共 ${days.reduce((a,b)=>a+b,0)} 天：每套 ${per} 天` + (last !== per ? `，最後一套（第 ${from+n-1} 套）${last} 天` : '') + `，戴到回診前一天`;
+  }
+  return {rows, sum};
+}
+function calText(r){return r.rows.map(x => `第${x.no}套　${d2s(x.s)}–${d2s(x.e)}`).join('\n')}
+function calRender(){
+  const el = document.getElementById('cal');
+  if (CODE !== 'xl') { el.innerHTML = ''; return; }
+  if (!CAL.start) CAL.start = iso(new Date());
+  let h = `<div class="cal"><div class="hd" onclick="CAL.open=!CAL.open;calRender()">${CAL.open ? '▾' : '▸'} 牙套日期計算${CAL.open ? '' : '（點開）'}</div>`;
+  if (CAL.open) {
+    const r = calRows();
+    h += `<div class="bd"><div class="tabs"><button class="${CAL.mode===1?'sel':''}" onclick="CAL.mode=1;calRender()">幾天換一套</button>`
+       + `<button class="${CAL.mode===2?'sel':''}" onclick="CAL.mode=2;calRender()">算到回診日</button></div>`
+       + `<div class="fl">開始日<input type="date" value="${CAL.start}" onchange="CAL.start=this.value;calRender()"></div>`
+       + `<div class="fl">從第幾套開始<input type="number" inputmode="numeric" value="${CAL.from}" onchange="CAL.from=+this.value;calRender()"></div>`
+       + (CAL.mode === 1 ? `<div class="fl">幾天換一套<input type="number" inputmode="numeric" value="${CAL.per}" onchange="CAL.per=+this.value;calRender()"></div>`
+                         : `<div class="fl">下次回診日<input type="date" value="${CAL.back}" onchange="CAL.back=this.value;calRender()"></div>`)
+       + `<div class="fl">${CAL.mode === 1 ? '共幾套' : '回診前要戴完幾套'}<input type="number" inputmode="numeric" value="${CAL.n}" onchange="CAL.n=+this.value;calRender()"></div>`;
+    if (r.err) h += `<div class="g">${esc(r.err)}</div>`;
+    else {
+      const per = r.rows[0].k;
+      h += `<div class="sum">${esc(r.sum)}</div><div class="res">`
+         + r.rows.map(x => `<div class="${x.k !== per ? 'lng' : ''}">第${x.no}套　${d2s(x.s)}–${d2s(x.e)}${x.k !== per ? `（${x.k} 天）` : ''}</div>`).join('')
+         + `</div><button class="cp" onclick="calCopy()">複製全部</button>`;
+    }
+    h += `</div>`;
+  }
+  el.innerHTML = h + `</div>`;
+}
+function calCopy(){
+  const r = calRows(); if (r.err) return;
+  const t = calText(r);
+  const ok = () => { const e = document.getElementById('msg'); e.style.background = '#2e9e3e'; say('已複製'); setTimeout(() => e.style.background = '', 3100); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(ok, () => fb());
+  else fb();
+  function fb(){ const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); ok(); } catch (e) { say('複製失敗，請長按文字自己複製'); } a.remove(); }
+}
+calRender();
 
 function say(t){const e=document.getElementById('msg');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',3000)}
 
