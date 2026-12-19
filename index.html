@@ -235,20 +235,30 @@ function tapX(i){
 // 用法1：開始日＋幾天一套＋幾套；用法2：開始日＋回診日＋要戴完幾套 → 自動算一套幾天。
 // 除不盡：每套天數四捨五入（醫師 12/19：96 天 10 套 = 10 天一套），最後一套補足或縮短；最後一套戴到回診前一天。
 // 選數字、日期都用下拉（iPhone 是上下滑的滾輪）：天數 3～14（預設 7）、套數 1～80（醫師 12/19）。
-const CAL = {open:false, mode:1, start:'', from:1, per:7, n:10, back:''};
+const CAL = {open:false, mode:1, start:'', from:1, per:7, n:10, back:'', back1:''};   // back1 = 幾天換一套也可選回診日，自動算套數（2026-12-19 醫師要）
 const WK = '日一二三四五六';
 function d2s(d){return (d.getMonth()+1) + '/' + d.getDate() + '(' + WK[d.getDay()] + ')'}
 function parseD(v){if (!v) return null; const [y,m,d] = v.split('-').map(Number); return new Date(y, m-1, d, 12)}
 function addD(d, n){const x = new Date(d); x.setDate(x.getDate()+n); return x}
 function iso(d){return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0')}
 function calRows(){
-  const st = parseD(CAL.start), n = Math.floor(CAL.n), from = Math.max(1, Math.floor(CAL.from) || 1);
+  const st = parseD(CAL.start);
+  let n = Math.floor(CAL.n), b1 = null;
+  if (CAL.mode === 1 && CAL.back1 && st) {                // 幾天一套＋回診日 → 套數四捨五入（同算到回診日），最後一套補足或縮短
+    b1 = Math.round((parseD(CAL.back1) - st) / 864e5);
+    n = Math.max(1, Math.round(b1 / Math.floor(CAL.per)));
+    if (Math.floor(CAL.per) * (n-1) >= b1) n = Math.floor(b1 / Math.floor(CAL.per));
+    if (n < 1) return {err:'回診日太近，一套都戴不完（只有 ' + b1 + ' 天）'};
+    if (n > 80) return {err:'超過 80 套，請改天數或回診日'};
+  }
+  const from = Math.max(1, Math.floor(CAL.from) || 1);
   if (!st || !(n >= 1) || n > 100) return {err:'請填開始日和套數'};
   let days = [];
   if (CAL.mode === 1) {
     const per = Math.floor(CAL.per);
     if (!(per >= 1) || per > 60) return {err:'請填幾天換一套'};
     days = Array(n).fill(per);
+    if (b1 !== null) days[n-1] = b1 - per*(n-1);
   } else {
     const bk = parseD(CAL.back);
     if (!bk) return {err:'請填回診日'};
@@ -261,7 +271,8 @@ function calRows(){
   const rows = []; let d = st;
   days.forEach((k, i) => { const e = addD(d, k-1); rows.push({no: from+i, s: d, e: e, k: k}); d = addD(e, 1); });
   let sum;
-  if (CAL.mode === 1) sum = `每套 ${days[0]} 天，第 ${from+n-1} 套戴到 ${d2s(rows[n-1].e)}`;
+  if (CAL.mode === 1) sum = b1 !== null ? `共 ${b1} 天：每套 ${days[0]} 天，共 ${n} 套（第 ${from}～${from+n-1} 套）` + (days[n-1] !== days[0] ? `，最後一套 ${days[n-1]} 天` : '') + '，戴到回診前一天'
+                                      : `每套 ${days[0]} 天，第 ${from+n-1} 套戴到 ${d2s(rows[n-1].e)}`;
   else {
     const last = days[n-1], per = days[0];
     sum = `共 ${days.reduce((a,b)=>a+b,0)} 天：每套 ${per} 天` + (last !== per ? `，最後一套（第 ${from+n-1} 套）${last} 天` : '') + `，戴到回診前一天`
@@ -273,9 +284,10 @@ function numSel(key, lo, hi, unit){
   let o = ''; for (let i = lo; i <= hi; i++) o += `<option value="${i}"${CAL[key] === i ? ' selected' : ''}>${i}${unit}</option>`;
   return `<select onchange="CAL.${key}=+this.value;calRender()">${o}</select>`;
 }
-function dateSel(key, from, to){                      // 一個滾輪選日期：從今天往前 from 天到往後 to 天
+function dateSel(key, from, to, none){                // 一個滾輪選日期：從今天往前 from 天到往後 to 天；none = 第一格的字（可不選）
   const t = parseD(iso(new Date())); let o = '';
-  if (!CAL[key]) o += `<option value="" selected>請選</option>`;
+  if (none) o += `<option value=""${CAL[key] ? '' : ' selected'}>${none}</option>`;
+  else if (!CAL[key]) o += `<option value="" selected>請選</option>`;
   for (let i = -from; i <= to; i++) { const d = addD(t, i), v = iso(d);
     o += `<option value="${v}"${CAL[key] === v ? ' selected' : ''}>${d.getFullYear() !== t.getFullYear() ? d.getFullYear() + '/' : ''}${d2s(d)}${i === 0 ? ' 今天' : ''}</option>`; }
   return `<select onchange="CAL.${key}=this.value;calRender()">${o}</select>`;
@@ -293,8 +305,10 @@ function calRender(){
        + `<div class="fl">開始日${dateSel('start', 60, 180)}</div>`
        + `<div class="fl">從第幾套開始${numSel('from', 1, 80, '')}</div>`
        + (CAL.mode === 1 ? `<div class="fl">幾天換一套${numSel('per', 3, 14, ' 天')}</div>`
-                         : `<div class="fl">下次回診日${dateSel('back', 0, 365)}</div>`)
-       + `<div class="fl">${CAL.mode === 1 ? '共幾套' : '回診前要戴完幾套'}${numSel('n', 1, 80, ' 套')}</div>`;
+                         + `<div class="fl">下次回診日${dateSel('back1', 0, 365, '不指定')}</div>`
+                         + (CAL.back1 ? '' : `<div class="fl">共幾套${numSel('n', 1, 80, ' 套')}</div>`)
+                         : `<div class="fl">下次回診日${dateSel('back', 0, 365)}</div>`
+                         + `<div class="fl">回診前要戴完幾套${numSel('n', 1, 80, ' 套')}</div>`);
     if (r.err) h += `<div class="g">${esc(r.err)}</div>`;
     else {
       const per = r.rows[0].k;
