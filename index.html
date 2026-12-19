@@ -265,10 +265,9 @@ function calRows(){
     const bk = parseD(CAL.back);
     if (!bk) return {err:'請填回診日'};
     const total = Math.round((bk - st) / 864e5);            // 回診當天不算
-    let per = Math.round(total / n);
-    if (per * (n-1) >= total) per = Math.floor(total / n);   // 四捨五入後最後一套沒天數 → 改用捨去
+    const per = Math.floor(total / n), extra = total - per * n;   // 2026-12-19 醫師改：平均分配，前面少一天、後面多一天（51 天 20 套 = 2 天×9 套＋3 天×11 套）
     if (per < 1) return {err:'回診日太近，' + n + ' 套戴不完（只有 ' + total + ' 天）'};
-    days = Array(n).fill(per); days[n-1] = total - per*(n-1);
+    days = Array(n).fill(per); for (let i = n - extra; i < n; i++) days[i] = per + 1;
   }
   const rows = []; let d = st;
   days.forEach((k, i) => { const e = addD(d, k-1); rows.push({no: from+i, s: d, e: e, k: k}); d = addD(e, 1); });
@@ -276,9 +275,10 @@ function calRows(){
   if (CAL.mode === 1) sum = b1 !== null ? `共 ${b1} 天：每套 ${days[0]} 天，共 ${n} 套（第 ${from}～${from+n-1} 套）` + (days[n-1] !== days[0] ? `，最後一套 ${days[n-1]} 天` : '') + '，戴到回診前一天'
                                       : `每套 ${days[0]} 天，第 ${from+n-1} 套戴到 ${d2s(rows[n-1].e)}`;
   else {
-    const last = days[n-1], per = days[0];
-    sum = `共 ${days.reduce((a,b)=>a+b,0)} 天：每套 ${per} 天` + (last !== per ? `，最後一套（第 ${from+n-1} 套）${last} 天` : '') + `，戴到回診前一天`
-        + (per < 3 || per > 14 ? `（注意：一套 ${per} 天，超出 3～14 天）` : '');
+    const per = days[0], hi = days[n-1], k = days.filter(x => x === per).length;
+    sum = `共 ${days.reduce((a,b)=>a+b,0)} 天：` + (hi === per ? `每套 ${per} 天`
+          : `第 ${from}～${from+k-1} 套每套 ${per} 天，第 ${from+k}～${from+n-1} 套每套 ${hi} 天`) + `，戴到回診前一天`
+        + (per < 3 || hi > 14 ? `（注意：一套 ${per < 3 ? per : hi} 天，超出 3～14 天）` : '');
   }
   return {rows, sum};
 }
@@ -314,9 +314,10 @@ function calRender(){
                          + `<div class="fl">回診前要戴到第幾套${numSel('to', CAL.from, CAL.from + 79, '')}</div>`);
     if (r.err) h += `<div class="g">${esc(r.err)}</div>`;
     else {
-      const per = r.rows[0].k;
+      const per = r.rows[0].k, even = CAL.mode === 2;   // 算到回診日是平均分配，不用橘字標
+
       h += `<div class="sum">${esc(r.sum)}</div><div class="res">`
-         + r.rows.map(x => `<div class="${x.k !== per ? 'lng' : ''}">第${x.no}套　${d2s(x.s)}–${d2s(x.e)}${x.k !== per ? `（${x.k} 天）` : ''}</div>`).join('')
+         + r.rows.map(x => `<div class="${x.k !== per && !even ? 'lng' : ''}">第${x.no}套　${d2s(x.s)}–${d2s(x.e)}${x.k !== per || (even && r.rows[r.rows.length-1].k !== per) ? `（${x.k} 天）` : ''}</div>`).join('')
          + `</div><button class="cp" onclick="calCopy()">複製全部</button>`;
     }
     h += `</div>`;
