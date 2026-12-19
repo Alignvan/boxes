@@ -56,6 +56,7 @@
   .fl{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;font-size:16px}
   .fl input{font:inherit;font-size:16px;padding:6px 8px;border:1px solid #ccc;border-radius:8px;width:150px;box-sizing:border-box;background:#fff;color:#222}
   .fl select{font:inherit;font-size:16px;padding:6px 8px;border:1px solid #ccc;border-radius:8px;min-width:110px;background:#fff;color:#222;text-align:center}
+  .fl.auto{color:#999}.fl.auto select{background:#eee;color:#888;border-style:dashed}   /* 2026-12-19 醫師：回診日、共幾套兩欄都留著，算出來的那欄變灰（還是能選，選了就換它當主） */
   .sum{margin:10px 0 6px;font-size:15px;color:#0d7680;font-weight:700}
   .res{font-size:17px;line-height:1.75;font-variant-numeric:tabular-nums}
   .res .lng{color:#e85a0d}
@@ -282,16 +283,17 @@ function calRows(){
   }
   return {rows, sum};
 }
-function numSel(key, lo, hi, unit){
-  let o = ''; for (let i = lo; i <= hi; i++) o += `<option value="${i}"${CAL[key] === i ? ' selected' : ''}>${i}${unit}</option>`;
-  return `<select onchange="CAL.${key}=+this.value;calRender()">${o}</select>`;
+function numSel(key, lo, hi, unit, shown, extra){   // shown = 灰色時顯示的算出值；extra = 選了之後多做的事
+  const v = shown == null ? CAL[key] : shown;
+  let o = ''; for (let i = lo; i <= hi; i++) o += `<option value="${i}"${v === i ? ' selected' : ''}>${i}${unit}</option>`;
+  return `<select onchange="CAL.${key}=+this.value;${extra || ''}calRender()">${o}</select>`;
 }
-function dateSel(key, from, to, none){                // 一個滾輪選日期：從今天往前 from 天到往後 to 天；none = 第一格的字（可不選）
-  const t = parseD(iso(new Date())); let o = '';
-  if (none) o += `<option value=""${CAL[key] ? '' : ' selected'}>${none}</option>`;
-  else if (!CAL[key]) o += `<option value="" selected>請選</option>`;
+function dateSel(key, from, to, none, shown){        // 一個滾輪選日期：從今天往前 from 天到往後 to 天；none = 第一格的字（可不選）；shown = 灰色時顯示的算出日
+  const t = parseD(iso(new Date())), cur = shown || CAL[key]; let o = '';
+  if (none) o += `<option value=""${cur ? '' : ' selected'}>${none}</option>`;
+  else if (!cur) o += `<option value="" selected>請選</option>`;
   for (let i = -from; i <= to; i++) { const d = addD(t, i), v = iso(d);
-    o += `<option value="${v}"${CAL[key] === v ? ' selected' : ''}>${d.getFullYear() !== t.getFullYear() ? d.getFullYear() + '/' : ''}${d2s(d)}${i === 0 ? ' 今天' : ''}</option>`; }
+    o += `<option value="${v}"${cur === v ? ' selected' : ''}>${d.getFullYear() !== t.getFullYear() ? d.getFullYear() + '/' : ''}${d2s(d)}${i === 0 ? ' 今天' : ''}</option>`; }
   return `<select onchange="CAL.${key}=this.value;calRender()">${o}</select>`;
 }
 function calText(r){return r.rows.map(x => `第${x.no}套　${d2s(x.s)}–${d2s(x.e)}`).join('\n')}
@@ -308,8 +310,8 @@ function calRender(){
        + `<div class="fl">開始日${dateSel('start', 60, 180)}</div>`
        + `<div class="fl">從第幾套開始${numSel('from', 1, 80, '')}</div>`
        + (CAL.mode === 1 ? `<div class="fl">幾天換一套${numSel('per', 3, 14, ' 天')}</div>`
-                         + `<div class="fl">下次回診日${dateSel('back1', 0, 365, '不指定')}</div>`
-                         + (CAL.back1 ? '' : `<div class="fl">共幾套${numSel('n', 1, 80, ' 套')}</div>`)
+                         + `<div class="fl${CAL.back1 ? '' : ' auto'}">下次回診日${dateSel('back1', 0, 365, '不指定', CAL.back1 || r.err ? '' : iso(addD(r.rows[r.rows.length-1].e, 1)))}</div>`
+                         + `<div class="fl${CAL.back1 ? ' auto' : ''}">共幾套${numSel('n', 1, 80, ' 套', CAL.back1 && !r.err ? r.rows.length : null, "CAL.back1='';")}</div>`
                          : `<div class="fl">下次回診日${dateSel('back', 0, 365)}</div>`
                          + `<div class="fl">回診前要戴到第幾套${numSel('to', CAL.from, CAL.from + 79, '')}</div>`);
     if (r.err) h += `<div class="g">${esc(r.err)}</div>`;
