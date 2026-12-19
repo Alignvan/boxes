@@ -235,7 +235,8 @@ function tapX(i){
 // 用法1：開始日＋幾天一套＋幾套；用法2：開始日＋回診日＋要戴完幾套 → 自動算一套幾天。
 // 除不盡：每套天數四捨五入（醫師 12/19：96 天 10 套 = 10 天一套），最後一套補足或縮短；最後一套戴到回診前一天。
 // 選數字、日期都用下拉（iPhone 是上下滑的滾輪）：天數 3～14（預設 7）、套數 1～80（醫師 12/19）。
-const CAL = {open:false, mode:1, start:'', from:1, per:7, n:10, back:'', back1:''};   // back1 = 幾天換一套也可選回診日，自動算套數（2026-12-19 醫師要）
+const CAL = {open:false, mode:1, start:'', from:1, per:7, n:10, to:0, back:'', back1:''};   // to = 算到回診日：回診前戴到第幾套（2026-12-19 醫師改，原本選戴完幾套）
+//   // back1 = 幾天換一套也可選回診日，自動算套數（2026-12-19 醫師要）
 const WK = '日一二三四五六';
 function d2s(d){return (d.getMonth()+1) + '/' + d.getDate() + '(' + WK[d.getDay()] + ')'}
 function parseD(v){if (!v) return null; const [y,m,d] = v.split('-').map(Number); return new Date(y, m-1, d, 12)}
@@ -252,6 +253,7 @@ function calRows(){
     if (n > 80) return {err:'超過 80 套，請改天數或回診日'};
   }
   const from = Math.max(1, Math.floor(CAL.from) || 1);
+  if (CAL.mode === 2) n = Math.floor(CAL.to) - from + 1;
   if (!st || !(n >= 1) || n > 100) return {err:'請填開始日和套數'};
   let days = [];
   if (CAL.mode === 1) {
@@ -299,6 +301,7 @@ function calRender(){
   if (!CAL.start) CAL.start = iso(new Date());
   let h = `<div class="cal"><div class="hd" onclick="CAL.open=!CAL.open;calRender()">${CAL.open ? '▾' : '▸'} 牙套日期計算${CAL.open ? '' : '（點開）'}</div>`;
   if (CAL.open) {
+    if (!(CAL.to >= CAL.from)) CAL.to = CAL.from + 9;   // 戴到第幾套不能比開始那套小
     const r = calRows();
     h += `<div class="bd"><div class="tabs"><button class="${CAL.mode===1?'sel':''}" onclick="CAL.mode=1;calRender()">幾天換一套</button>`
        + `<button class="${CAL.mode===2?'sel':''}" onclick="CAL.mode=2;calRender()">算到回診日</button></div>`
@@ -308,7 +311,7 @@ function calRender(){
                          + `<div class="fl">下次回診日${dateSel('back1', 0, 365, '不指定')}</div>`
                          + (CAL.back1 ? '' : `<div class="fl">共幾套${numSel('n', 1, 80, ' 套')}</div>`)
                          : `<div class="fl">下次回診日${dateSel('back', 0, 365)}</div>`
-                         + `<div class="fl">回診前要戴完幾套${numSel('n', 1, 80, ' 套')}</div>`);
+                         + `<div class="fl">回診前要戴到第幾套${numSel('to', CAL.from, CAL.from + 79, '')}</div>`);
     if (r.err) h += `<div class="g">${esc(r.err)}</div>`;
     else {
       const per = r.rows[0].k;
